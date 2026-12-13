@@ -84,9 +84,15 @@ export function getStrType(token) {
   if (token === "false") return false;
   //null
   if (token === "null") return null;
+  
+  const arr = JSON.parse(token)
 
-  //error
-  std.printf("[BSH] cant found variable %s", token)
-  std.exit(1);
+  if (Array.isArray(arr)) {
+    return token;
+  } else {
+    std.printf("[BSH] cant found variable %s", token);
+    std.exit(1);
+  }
+  
 }
 
