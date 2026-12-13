@@ -1,9 +1,6 @@
 # BushScript repository
 ![BushScript](src/bsh_logo.ico) 
 
->[!TIP]
->Special thanks to the [TML](https://t.me/TSD_TML_OFFICIAL) for spreading >the word and supporting this project.
-
 simple programming lang written on QuickJS
 
 ----

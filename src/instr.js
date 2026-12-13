@@ -98,57 +98,57 @@ export function run() {
             case "let":
             case "loc":
                 const isLocal = instr === "loc";
-                const locVarName = tokens[1];
-                const locOperator = tokens[2];
-                const locVarAction = tokens[3]
+                const VarName = tokens[1];
+                const Operator = tokens[2];
+                const VarAction = tokens[3]
 
-                if (locOperator !== "=") {
+                if (Operator !== "=") {
                     std.printf("[BSH] invalid syntax on %s\n", index);
                     std.exit(1);
                 }
 
                 //readline method
-                if (locVarAction === "readLine") {
+                if (VarAction === "readLine") {
                     const toWrite = tokens[4];
                     std.out.puts(getStrType(toWrite) ?? "");
                     std.out.flush();
                     let input = std.in.getline();
-                    setVar(locVarName, input, isLocal);
-                } else if (locVarAction === "getScriptArg") {
+                    setVar(VarName, input, isLocal);
+                } else if (VarAction === "getScriptArg") {
                     const num = getStrType(tokens[4]);
                     if (args[num] !== undefined && !isNaN(num)) {
-                        setVar(locVarName, args[num], isLocal);
+                        setVar(VarName, args[num], isLocal);
                     } else {
                         std.printf("[BSH] invalid argument to method on %s\n", index + 1);
                         std.exit(1);
                     }
-                } else if (locVarAction === "time.currentISO") {
+                } else if (VarAction === "time.currentISO") {
                     const result = new Date().toISOString();
-                    setVar(locVarName, result, isLocal)
-                } else if (locVarAction === "time.currentUNIX") {
+                    setVar(VarName, result, isLocal)
+                } else if (VarAction === "time.currentUNIX") {
                     const result = Date.now();
-                    setVar(locVarName, result, isLocal)
-                } else if (locVarAction === "isNan") {
+                    setVar(VarName, result, isLocal)
+                } else if (VarAction === "isNan") {
                     const result = isNaN(getStrType(tokens[4]))
-                    setVar(locVarName, result, isLocal)
-                } else if (locVarAction === "String") {
+                    setVar(VarName, result, isLocal)
+                } else if (VarAction === "String") {
                     const result = String(getStrType(tokens[4]))
-                    setVar(locVarName, result, isLocal)
-                } else if (locVarAction === "Number") {
+                    setVar(VarName, result, isLocal)
+                } else if (VarAction === "Number") {
                     const result = Number(getStrType(tokens[4]))
-                    setVar(locVarName, result, isLocal)
-                } else if (methods[locVarAction]) {
+                    setVar(VarName, result, isLocal)
+                } else if (methods[VarAction]) {
                     //methods support
                     const methodArgs = tokens.slice(4).map(getStrType);
-                    setVar(locVarName, methods[locVarAction](...methodArgs), isLocal);
-                } else if (functions[locVarAction]) {
-                    callFn(locVarAction, tokens.slice(4), locVarName, isLocal);
+                    setVar(VarName, methods[VarAction](...methodArgs), isLocal);
+                } else if (functions[VarAction]) {
+                    callFn(VarAction, tokens.slice(4), VarName, isLocal);
                     jumped = true;
-                } else if (locVarAction.startsWith("[")) {
-                    setVar(locVarName, methods["["](...tokens.slice(3).map(getStrType)), isLocal);
+                } else if (VarAction.startsWith("[")) {
+                    setVar(VarName, methods["["](...tokens.slice(3).map(getStrType)), isLocal);
                     
                 } else {
-                    setVar(locVarName, blocks[index].expr() , isLocal);
+                    setVar(VarName, blocks[index].expr() , isLocal);
                 }
                 break;
             //goto command
