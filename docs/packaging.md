@@ -4,12 +4,11 @@ BushScript produces the following distributable artifacts:
 
 ## `bsh.exe` (Windows)
 
-Built with `src/build_windows.sh` using QuickJS, compiled to C via
-`qjsc.exe`, then linked statically with `gcc` and `windres`.
+Built with `src/build_windows.sh` using QuickJS and esbuild, compiled to C via `qjsc.exe`, then linked statically with `gcc` and `windres`.
 
 ## `bsh` (Linux)
 
-Built with `src/build_linux.sh` using QuickJS, compiled to C via
+Built with `src/build_linux.sh` using QuickJS and esbuild, compiled to C via
 `qjsc`, then linked statically with `gcc`.
 
 ## RPM

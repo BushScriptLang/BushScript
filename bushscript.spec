@@ -1,5 +1,5 @@
 Name:           bushscript
-Version:        1.10
+Version:        1.20
 Release:        1%{?dist}
 Summary:        BushScript - a lightweight scripting language
 
@@ -39,9 +39,4 @@ install -m 0644 docs/modules/*.md %{buildroot}%{_docdir}/%{name}/modules/ 2>/dev
 %license LICENSE
 
 %changelog
-### 1.00 
-> - added arrays support
-> - added isNan, String and Number
-> - minor changes
-> - documentation rewrite
-> - add build script for linux
+

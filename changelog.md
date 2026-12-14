@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.20
+
+> - changed build script (-70 kb of .exe size)
+
+> - updated math.js
+
+FUTURE
+
 ### 1.10
 
 > - updated conditions (and variables now can use it)

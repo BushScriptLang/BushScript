@@ -4,7 +4,7 @@ import { loadImports, buildBlocks } from "./parser.js";
 import { run } from "./instr.js";
 
 /* 
-            BushScript 1.10, released 12.12.26
+            BushScript 1.20, released FUTURE.26
                        by arsromnov
                      USES MIT LICENSE!
 */
@@ -16,7 +16,7 @@ if (args.length < 2) {
 }
 //flags
 if (args[1] === "--version") {
-  console.log("BushScript 1.10, released 12.12.26");
+  console.log("BushScript 1.20, released FUTURE.26");
   console.log("      developed by arsromnov       ");
   console.log("        USES MIT LICENSE!          ");
   std.exit(0);
