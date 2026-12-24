@@ -15,7 +15,7 @@ fn printDiagnostic(path: []const u8, source: []const u8, fallback_err: anyerror)
         var current_line: usize = 1;
         while (lines.next()) |line_text| {
             if (current_line == diag.line) {
-                const trimmed = std.mem.trimRight(u8, line_text, "\r");
+                const trimmed = std.mem.trimEnd(u8, line_text, "\r");
                 std.debug.print("    {s}\n", .{trimmed});
                 break;
             }
