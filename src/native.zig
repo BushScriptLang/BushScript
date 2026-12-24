@@ -40,13 +40,7 @@ fn builtinLog(allocator: std.mem.Allocator, args: []const Value) RuntimeError!Va
 fn builtinTypeOf(allocator: std.mem.Allocator, args: []const Value) RuntimeError!Value {
     _ = allocator;
     try expectArgs(args, 1);
-    return switch (args[0]) {
-        .number => .{ .string = "number" },
-        .string => .{ .string = "string" },
-        .boolean => .{ .string = "boolean" },
-        .null => .{ .string = "null" },
-        .function, .native => .{ .string = "function" },
-    };
+    return .{ .string = args[0].typeName() };
 }
 
 //lenOf()
@@ -80,7 +74,7 @@ fn builtinString(allocator: std.mem.Allocator, args: []const Value) RuntimeError
 }
 
 //registers all functions into the root environment
-pub fn resisterAll(environment: *Environment) !void {
+pub fn registerAll(environment: *Environment) !void {
     try environment.define("log", .{ .native = &builtinLog });
     try environment.define("typeOf", .{ .native = &builtinTypeOf });
     try environment.define("lenOf", .{ .native = &builtinLenOf });

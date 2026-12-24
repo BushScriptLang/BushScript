@@ -4,6 +4,27 @@ const interpreter = @import("interpreter.zig");
 const Value = @import("value.zig").Value;
 const env = @import("env.zig");
 const native = @import("native.zig");
+const errors = @import("errors.zig");
+
+fn printDiagnostic(path: []const u8, source: []const u8, fallback_err: anyerror) void {
+    const diag = &errors.diagnostic;
+    if (diag.line > 0 and diag.len > 0) {
+        std.debug.print("{s}:{d}: error: {s}\n", .{ path, diag.line, diag.message() });
+
+        var lines = std.mem.splitScalar(u8, source, '\n');
+        var current_line: usize = 1;
+        while (lines.next()) |line_text| {
+            if (current_line == diag.line) {
+                const trimmed = std.mem.trimRight(u8, line_text, "\r");
+                std.debug.print("    {s}\n", .{trimmed});
+                break;
+            }
+            current_line += 1;
+        }
+    } else {
+        std.debug.print("[bsc] {s}: error: {s}\n", .{ path, @errorName(fallback_err) });
+    }
+}
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
@@ -36,15 +57,16 @@ pub fn main(init: std.process.Init) !void {
     //native functions init
     try native.resisterAll(&Environment);
 
+    errors.diagnostic.clear();
     var parser = parser_mod.Parser.init(arena, source);
 
     const program = parser.parseProgram() catch |err| {
-        std.debug.print("[bsc] {s}: parser error: {s}\n", .{ path, @errorName(err) });
+        printDiagnostic(path, source, err);
         return;
     };
 
     _ = interpreter.execBlock(program, &Environment) catch |err| {
-        std.debug.print("[bsc] {s}: runtime error: {s}\n", .{ path, @errorName(err) });
+        printDiagnostic(path, source, err);
         return;
     };
 }

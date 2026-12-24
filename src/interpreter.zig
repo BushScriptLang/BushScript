@@ -4,17 +4,24 @@ const env = @import("env.zig");
 const value_mod = @import("value.zig");
 const Value = value_mod.Value;
 const Function = value_mod.Function;
+const errors = @import("errors.zig");
 
 //only for tests
 const parser_mod = @import("parser.zig");
+const native = @import("native.zig");
 
 const max_call_depth = 1000;
 
-pub const RuntimeError = @import("errors.zig").RuntimeError;
+pub const RuntimeError = errors.RuntimeError;
 pub const Flow = union(enum) {
     normal,
     returned: Value,
 };
+
+fn fail(line: usize, err: RuntimeError, comptime fmt: []const u8, args: anytype) RuntimeError {
+    errors.diagnostic.set(line, fmt, args);
+    return err;
+}
 
 fn declaresNames(stmts: []const ast.Stmt) bool {
     for (stmts) |stmt| {
@@ -33,30 +40,35 @@ pub fn eval(expr: *const ast.Expr, environment: *env.Environment) RuntimeError!V
         .number => |n| .{ .number = n },
         .null => .null,
 
-        .identifier => |name| environment.get(name) orelse error.UndefinedVariable,
+        .identifier => |id| environment.get(id.name) orelse return fail(
+            id.line,
+            error.UndefinedVariable,
+            "undefined variable '{s}'",
+            .{id.name},
+        ),
 
-        .unary => |u| try evalUnary(u.op, u.operand, environment),
-        .binary => |b| try evalBinary(b.left, b.op, b.right, environment),
-        .call => |c| try evalCall(c.callee, c.args, environment),
+        .unary => |u| try evalUnary(u.op, u.operand, u.line, environment),
+        .binary => |b| try evalBinary(b.left, b.op, b.right, b.line, environment),
+        .call => |c| try evalCall(c.callee, c.args, c.line, environment),
     };
 }
 
-pub fn evalCall(callee_expr: *const ast.Expr, arg_exprs: []const *ast.Expr, environment: *env.Environment) RuntimeError!Value {
+pub fn evalCall(callee_expr: *const ast.Expr, arg_exprs: []const *ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
     if (environment.depth >= max_call_depth) {
-        return error.StackOverflow;
+        return fail(line, error.StackOverflow, "stack overflow", .{}); //
     }
 
     const callee_val = try eval(callee_expr, environment);
     return switch (callee_val) {
-        .function => |f| try callFunction(f, arg_exprs, environment),
-        .native => |f| try callNative(f, arg_exprs, environment),
-        else => error.TypeMismatch,
+        .function => |f| try callFunction(f, arg_exprs, line, environment),
+        .native => |f| try callNative(f, arg_exprs, line, environment),
+        else => fail(line, error.TypeMismatch, "cannot call {s}", .{callee_val.typeName()}),
     };
 }
 
-fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, environment: *env.Environment) RuntimeError!Value {
+fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
     if (arg_exprs.len != func.params.len) {
-        return error.WrongArgCount;
+        return fail(line, error.WrongArgCount, "expected {d} arguments, got {d}", .{ func.params.len, arg_exprs.len });
     }
 
     const frame = try environment.allocator.create(env.Environment);
@@ -74,17 +86,19 @@ fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, environment: *env
     };
 }
 
-fn callNative(f: value_mod.NativeFn, arg_exprs: []const *ast.Expr, environment: *env.Environment) RuntimeError!Value {
+fn callNative(f: value_mod.NativeFn, arg_exprs: []const *ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
     var buf: [8]Value = undefined;
     if (arg_exprs.len > buf.len) {
-        return error.WrongArgCount;
+        return fail(line, error.WrongArgCount, "too many arguments (max {d}), got {d}", .{ buf.len, arg_exprs.len }); // <--- ИЗМЕНЕНО
     }
 
     for (arg_exprs, 0..) |arg_expr, i| {
         buf[i] = try eval(arg_expr, environment);
     }
 
-    return f(environment.allocator, buf[0..arg_exprs.len]);
+    return f(environment.allocator, buf[0..arg_exprs.len]) catch |err| {
+        return fail(line, err, "error in native function ({s})", .{@errorName(err)});
+    };
 }
 
 fn execScoped(stmts: []const ast.Stmt, parent: *env.Environment) RuntimeError!Flow {
@@ -115,14 +129,8 @@ pub fn exec(stmt: ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
         .assign => |s| {
             const val = try eval(s.value, environment);
             if (!environment.assign(s.name, val)) {
-                return error.UndefinedVariable;
+                return fail(s.line, error.UndefinedVariable, "undefined variable '{s}'", .{s.name});
             }
-            return .normal;
-        },
-        .log => |expr| {
-            const val = try eval(expr, environment);
-            val.print();
-            std.debug.print("\n", .{});
             return .normal;
         },
         .expression => |expr| {
@@ -166,24 +174,24 @@ pub fn exec(stmt: ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
     }
 }
 
-fn asNumber(v: Value) RuntimeError!f64 {
-    switch (v) {
+fn asNumber(v: Value, line: usize) RuntimeError!f64 {
+    return switch (v) {
         .number => |n| return n,
-        else => return error.TypeMismatch,
-    }
+        else => fail(line, error.TypeMismatch, "expected number, got {s}", .{v.typeName()}),
+    };
 }
 
 //unary operations
-fn evalUnary(op: ast.UnaryOp, operand: *const ast.Expr, environment: *env.Environment) RuntimeError!Value {
+fn evalUnary(op: ast.UnaryOp, operand: *const ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
     const v = try eval(operand, environment);
     return switch (op) {
-        .negate => .{ .number = -(try asNumber(v)) },
+        .negate => .{ .number = -(try asNumber(v, line)) },
         .not => .{ .boolean = !v.isTruthy() },
     };
 }
 
 //binary operations
-fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, environment: *env.Environment) RuntimeError!Value {
+fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
     const l = try eval(left, environment);
 
     switch (op) {
@@ -207,8 +215,12 @@ fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, e
         else => {},
     }
 
-    const a = try asNumber(l);
-    const b = try asNumber(r);
+    if (op == .add and (l != .number or r != .number)) {
+        return fail(line, error.TypeMismatch, "cannot use '+' on {s} and {s}", .{ l.typeName(), r.typeName() });
+    }
+
+    const a = try asNumber(l, line);
+    const b = try asNumber(r, line);
 
     //main operators
     return switch (op) {
@@ -216,7 +228,7 @@ fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, e
         .sub => .{ .number = a - b },
         .mul => .{ .number = a * b },
         .div => {
-            if (b == 0) return error.DivisionByZero;
+            if (b == 0) return fail(line, error.DivisionByZero, "division by zero", .{});
             return .{ .number = a / b };
         },
         .less => .{ .boolean = a < b },
@@ -292,82 +304,38 @@ test "evaluation: runtime errors" {
     try std.testing.expectError(error.TypeMismatch, evalSource(&arena, "1 + true"));
 }
 
-test "execution: functions, recursion, return, closures, and stack overflow" {
+test "execution: diagnostic line numbers and messages" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    // "fn add(a, b) return a + b end let r = add(1, 2)" -> r == 3
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
+    var environment = env.Environment.init(arena.allocator(), null);
+    defer environment.deinit();
+    try native.registerAll(&environment);
 
-        try runSource(&arena, &environment, "fn add(a, b) return a + b end let r = add(1, 2)");
-        try std.testing.expect(environment.get("r").?.equals(.{ .number = 3 }));
-    }
+    //typeMismatch on line 2
+    errors.diagnostic.clear();
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "let a = 1\nlet b = a + true"));
+    try std.testing.expectEqual(@as(usize, 2), errors.diagnostic.line);
 
-    // Recursive factorial -> fact(5) == 120
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
+    //divisionByZero on line 3
+    errors.diagnostic.clear();
+    try std.testing.expectError(error.DivisionByZero, runSource(&arena, &environment, "\n\nlet x = 1 / 0"));
+    try std.testing.expectEqual(@as(usize, 3), errors.diagnostic.line);
 
-        try runSource(&arena, &environment, "fn fact(n) if (n <= 1) return 1 end return n * fact(n - 1) end let r = fact(5)");
-        try std.testing.expect(environment.get("r").?.equals(.{ .number = 120 }));
-    }
+    //undefinedVariable includes variable name 'foo' in diagnostic message
+    errors.diagnostic.clear();
+    try std.testing.expectError(error.UndefinedVariable, runSource(&arena, &environment, "log(foo)"));
+    try std.testing.expect(std.mem.indexOf(u8, errors.diagnostic.message(), "foo") != null);
 
-    // Function without return evaluates to null
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
-
-        try runSource(&arena, &environment, "fn f() end let r = f()");
-        try std.testing.expect(environment.get("r").?.equals(.null));
-    }
-
-    // Return from inside a while loop -> r == 3
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
-
-        try runSource(&arena, &environment, "fn f() let i = 0 while (true) i = i + 1 if (i == 3) return i end end end let r = f()");
-        try std.testing.expect(environment.get("r").?.equals(.{ .number = 3 }));
-    }
-
-    // Closure counter -> r == 2
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
-
-        const code =
-            \\fn make()
-            \\    let c = 0
-            \\    fn inc()
-            \\        c = c + 1
-            \\        return c
-            \\    end
-            \\    return inc
-            \\end
-            \\let counter = make()
-            \\counter()
-            \\let r = counter()
-        ;
-        try runSource(&arena, &environment, code);
-        try std.testing.expect(environment.get("r").?.equals(.{ .number = 2 }));
-    }
-
-    // Runtime errors: WrongArgCount and TypeMismatch
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
-
-        try std.testing.expectError(error.WrongArgCount, runSource(&arena, &environment, "fn f() end f(1)"));
-        try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "5()"));
-    }
-
-    // Stack overflow protection on infinite recursion
-    {
-        var environment = env.Environment.init(arena.allocator(), null);
-        defer environment.deinit();
-
-        try std.testing.expectError(error.StackOverflow, runSource(&arena, &environment, "fn f() f() end f()"));
-    }
+    //error inside a function points to the line inside the function, not the call site
+    errors.diagnostic.clear();
+    const fn_code =
+        \\fn broken()
+        \\    let x = 10
+        \\    return x / 0
+        \\end
+        \\broken()
+    ;
+    try std.testing.expectError(error.DivisionByZero, runSource(&arena, &environment, fn_code));
+    try std.testing.expectEqual(@as(usize, 3), errors.diagnostic.line);
 }

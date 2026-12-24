@@ -47,6 +47,16 @@ pub const Value = union(enum) {
         };
     }
 
+    pub fn typeName(self: Value) []const u8 {
+        return switch (self) {
+            .number => "number",
+            .string => "string",
+            .boolean => "boolean",
+            .null => "null",
+            .function, .native => "function",
+        };
+    }
+
     pub fn print(self: Value) void {
         switch (self) {
             .number => |n| std.debug.print("{d}", .{n}),
