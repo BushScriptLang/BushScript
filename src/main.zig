@@ -55,7 +55,7 @@ pub fn main(init: std.process.Init) !void {
     defer Environment.deinit();
 
     //native functions init
-    try native.resisterAll(&Environment);
+    try native.registerAll(&Environment);
 
     errors.diagnostic.clear();
     var parser = parser_mod.Parser.init(arena, source);
