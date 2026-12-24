@@ -141,8 +141,6 @@ pub const Lexer = struct {
         if (std.mem.eql(u8, text, "end")) return .kw_end;
         if (std.mem.eql(u8, text, "and")) return .kw_and;
         if (std.mem.eql(u8, text, "or")) return .kw_or;
-        //temporary
-        if (std.mem.eql(u8, text, "log")) return .kw_log;
 
         return .identifier;
     }

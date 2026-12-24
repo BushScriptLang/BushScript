@@ -16,8 +16,6 @@ pub const TokenType = enum {
     kw_end,
     kw_and,
     kw_or,
-    //temporary
-    kw_log,
     //operators
     @"+",
     @"-",

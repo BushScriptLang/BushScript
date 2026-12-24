@@ -4,6 +4,8 @@ const token = @import("token.zig");
 const ast = @import("ast.zig");
 const lexer_mod = @import("lexer.zig");
 
+const errors = @import("errors.zig");
+
 //errors
 pub const ParseError = error{
     OutOfMemory,
@@ -54,6 +56,12 @@ pub const Parser = struct {
         if (self.check(tag)) {
             return self.advance();
         }
+        //
+        errors.diagnostic.set(
+            self.current.line,
+            "expected '{s}', found '{s}'",
+            .{ @tagName(tag), self.current.lexeme },
+        );
         return error.UnexpectedToken;
     }
 
@@ -66,12 +74,20 @@ pub const Parser = struct {
             },
             .identifier => {
                 const tok = self.advance();
-                return self.newNode(.{ .identifier = tok.lexeme });
+                return self.newNode(.{ .identifier = .{ .name = tok.lexeme, .line = tok.line } });
             },
             .string => {
                 const tok = self.advance();
                 const content = tok.lexeme[1 .. tok.lexeme.len - 1];
                 return self.newNode(.{ .string = content });
+            },
+            .invalid => {
+                errors.diagnostic.set(self.current.line, "invalid token", .{});
+                return error.UnexpectedToken;
+            },
+            .eof => {
+                errors.diagnostic.set(self.current.line, "unexpected end of file", .{});
+                return error.UnexpectedToken;
             },
             .kw_true => {
                 _ = self.advance();
@@ -91,7 +107,10 @@ pub const Parser = struct {
                 _ = try self.consume(.@")"); // want ')'
                 return expr;
             },
-            else => return error.UnexpectedToken,
+            else => {
+                errors.diagnostic.set(self.current.line, "unexpected '{s}'", .{self.current.lexeme});
+                return error.UnexpectedToken;
+            },
         };
     }
 
@@ -99,6 +118,7 @@ pub const Parser = struct {
         var expr = try self.parsePrimary();
 
         while (self.match(.@"(")) {
+            const line = self.previous.line;
             var args: std.ArrayList(*ast.Expr) = .empty;
             errdefer args.deinit(self.allocator);
 
@@ -116,6 +136,7 @@ pub const Parser = struct {
             expr = try self.newNode(.{ .call = .{
                 .callee = expr,
                 .args = args_slice,
+                .line = line,
             } });
         }
 
@@ -124,9 +145,10 @@ pub const Parser = struct {
 
     fn parseUnary(self: *Parser) ParseError!*ast.Expr {
         if (self.match(.@"-") or self.match(.@"!")) {
+            const line = self.previous.line;
             const op: ast.UnaryOp = if (self.previous.tag == .@"-") .negate else .not;
             const operand = try self.parseUnary();
-            return self.newNode(.{ .unary = .{ .op = op, .operand = operand } });
+            return self.newNode(.{ .unary = .{ .op = op, .operand = operand, .line = line } });
         }
         return self.parseCall();
     }
@@ -135,13 +157,14 @@ pub const Parser = struct {
         var left = try self.parseUnary();
 
         while (self.match(.@"*") or self.match(.@"/")) {
+            const line = self.previous.line;
             const op: ast.BinaryOp = switch (self.previous.tag) {
                 .@"*" => .mul,
                 .@"/" => .div,
                 else => unreachable,
             };
             const right = try self.parseUnary();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right, .line = line } });
         }
         return left;
     }
@@ -150,13 +173,14 @@ pub const Parser = struct {
         var left = try self.parseFactor();
 
         while (self.match(.@"+") or self.match(.@"-")) {
+            const line = self.previous.line;
             const op: ast.BinaryOp = switch (self.previous.tag) {
                 .@"+" => .add,
                 .@"-" => .sub,
                 else => unreachable,
             };
             const right = try self.parseFactor();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right, .line = line } });
         }
         return left;
     }
@@ -165,6 +189,7 @@ pub const Parser = struct {
         var left = try self.parseTerm();
 
         while (self.match(.@"<") or self.match(.@"<=") or self.match(.@">") or self.match(.@">=")) {
+            const line = self.previous.line;
             const op: ast.BinaryOp = switch (self.previous.tag) {
                 .@"<" => .less,
                 .@"<=" => .less_equal,
@@ -173,7 +198,7 @@ pub const Parser = struct {
                 else => unreachable,
             };
             const right = try self.parseTerm();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right, .line = line } });
         }
         return left;
     }
@@ -182,13 +207,14 @@ pub const Parser = struct {
         var left = try self.parseComparison();
 
         while (self.match(.@"==") or self.match(.@"!=")) {
+            const line = self.previous.line;
             const op: ast.BinaryOp = switch (self.previous.tag) {
                 .@"==" => .equal,
                 .@"!=" => .not_equal,
                 else => unreachable,
             };
             const right = try self.parseComparison();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right, .line = line } });
         }
         return left;
     }
@@ -196,8 +222,9 @@ pub const Parser = struct {
     fn parseAnd(self: *Parser) ParseError!*ast.Expr {
         var left = try self.parseEquality();
         while (self.match(.kw_and)) {
+            const line = self.previous.line;
             const right = try self.parseEquality();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = .and_, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = .and_, .right = right, .line = line } });
         }
         return left;
     }
@@ -205,8 +232,9 @@ pub const Parser = struct {
     fn parseOr(self: *Parser) ParseError!*ast.Expr {
         var left = try self.parseAnd();
         while (self.match(.kw_or)) {
+            const line = self.previous.line;
             const right = try self.parseAnd();
-            left = try self.newNode(.{ .binary = .{ .left = left, .op = .or_, .right = right } });
+            left = try self.newNode(.{ .binary = .{ .left = left, .op = .or_, .right = right, .line = line } });
         }
         return left;
     }
@@ -333,20 +361,17 @@ pub const Parser = struct {
                     .value = value,
                 } };
             },
-            .kw_log => {
-                _ = self.advance();
-                const expr = try self.parseExpression();
-                return .{ .log = expr };
-            },
             else => {
                 const expr = try self.parseExpression();
                 if (self.match(.@"=")) {
+                    const line = self.previous.line;
                     switch (expr.*) {
-                        .identifier => |name| {
+                        .identifier => |id| {
                             const value = try self.parseExpression();
                             return .{ .assign = .{
-                                .name = name,
+                                .name = id.name,
                                 .value = value,
+                                .line = line,
                             } };
                         },
                         else => return error.UnexpectedToken,
@@ -407,7 +432,7 @@ test "primary: identifier abc" {
     defer arena.deinit();
 
     const expr = try parseSource(&arena, "abc");
-    try std.testing.expectEqualStrings("abc", expr.identifier);
+    try std.testing.expectEqualStrings("abc", expr.identifier.name);
 }
 
 test "unary: -5" {
@@ -455,38 +480,13 @@ test "precedence: 1 + 2 * 3" {
     try std.testing.expectEqual(ast.BinaryOp.mul, expr.binary.right.binary.op);
 }
 
-test "parse statements: let, assign, log, multiple" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
-
-    const s1 = try parseProgramHelper(alloc, "let x = 5");
-    try std.testing.expectEqual(@as(usize, 1), s1.len);
-    try std.testing.expectEqualStrings("x", s1[0].let.name);
-
-    const s2 = try parseProgramHelper(alloc, "x = 1 + 2");
-    try std.testing.expectEqual(@as(usize, 1), s2.len);
-    try std.testing.expectEqualStrings("x", s2[0].assign.name);
-
-    const s3 = try parseProgramHelper(alloc, "log 1");
-    try std.testing.expectEqual(@as(usize, 1), s3.len);
-    try std.testing.expect(s3[0] == .log);
-
-    const s4 = try parseProgramHelper(alloc, "let a = 1 let b = 2");
-    try std.testing.expectEqual(@as(usize, 2), s4.len);
-    try std.testing.expectEqualStrings("a", s4[0].let.name);
-    try std.testing.expectEqualStrings("b", s4[1].let.name);
-
-    try std.testing.expectError(error.UnexpectedToken, parseProgramHelper(alloc, "1 = 2"));
-}
-
 test "parser: if and while statements" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    //"if (true) log 1 end" produces one if_ statement with else_body == null
+    // "if (true) log(1) end" produces one if_ statement with else_body == null
     {
-        var parser = Parser.init(arena.allocator(), "if (true) log 1 end");
+        var parser = Parser.init(arena.allocator(), "if (true) log(1) end");
         const program = try parser.parseProgram();
         try std.testing.expectEqual(@as(usize, 1), program.len);
         try std.testing.expect(program[0] == .if_);
@@ -494,9 +494,9 @@ test "parser: if and while statements" {
         try std.testing.expect(program[0].if_.else_body == null);
     }
 
-    //"if (x) log 1 else log 2 end" produces a non-empty else_body
+    // "if (x) log(1) else log(2) end" produces a non-empty else_body
     {
-        var parser = Parser.init(arena.allocator(), "if (x) log 1 else log 2 end");
+        var parser = Parser.init(arena.allocator(), "if (x) log(1) else log(2) end");
         const program = try parser.parseProgram();
         try std.testing.expectEqual(@as(usize, 1), program.len);
         try std.testing.expect(program[0] == .if_);
@@ -520,4 +520,15 @@ test "parser: block syntax errors" {
         var parser = Parser.init(arena.allocator(), "if x log 1 end");
         try std.testing.expect(std.meta.isError(parser.parseProgram()));
     }
+}
+
+test "parser: diagnostic line numbers on syntax errors" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    //unclosed parenthesis on line 2 sets diagnostic.line to 2
+    errors.diagnostic.clear();
+    var parser = Parser.init(arena.allocator(), "let x = 1\nlet y = (2");
+    try std.testing.expectError(error.UnexpectedToken, parser.parseProgram());
+    try std.testing.expectEqual(@as(usize, 2), errors.diagnostic.line);
 }

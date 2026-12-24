@@ -23,17 +23,16 @@ pub const UnaryOp = enum {
     not,
 };
 
-pub const Expr = union(enum) { number: f64, string: []const u8, boolean: bool, null, identifier: []const u8, unary: struct {
-    op: UnaryOp,
-    operand: *Expr,
-}, binary: struct {
-    left: *Expr,
-    op: BinaryOp,
-    right: *Expr,
-}, call: struct {
-    callee: *Expr,
-    args: []*Expr,
-} };
+pub const Expr = union(enum) {
+    number: f64,
+    string: []const u8,
+    boolean: bool,
+    null,
+    identifier: struct { name: []const u8, line: usize },
+    unary: struct { op: UnaryOp, operand: *Expr, line: usize },
+    binary: struct { left: *Expr, op: BinaryOp, right: *Expr, line: usize },
+    call: struct { callee: *Expr, args: []*Expr, line: usize },
+};
 
 //functions for test
 fn makeNumber(alloc: std.mem.Allocator, value: f64) !*Expr {
@@ -49,6 +48,7 @@ fn makeBinary(alloc: std.mem.Allocator, left: *Expr, op: BinaryOp, right: *Expr)
             .left = left,
             .op = op,
             .right = right,
+            .line = 1,
         },
     };
     return node;
@@ -56,15 +56,10 @@ fn makeBinary(alloc: std.mem.Allocator, left: *Expr, op: BinaryOp, right: *Expr)
 
 pub const Stmt = union(enum) {
     let: struct { name: []const u8, value: *Expr },
-    assign: struct { name: []const u8, value: *Expr },
-
-    //temporalty only
-    log: *Expr,
-
+    assign: struct { name: []const u8, value: *Expr, line: usize },
     expression: *Expr,
     if_: struct { condition: *Expr, then_body: []Stmt, else_body: ?[]Stmt },
     while_: struct { condition: *Expr, body: []Stmt },
-
     function: struct { name: []const u8, params: []const []const u8, body: []Stmt },
     return_: ?*Expr,
 };
