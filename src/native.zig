@@ -1,10 +1,19 @@
 const std = @import("std");
 const Value = @import("value.zig").Value;
+const Table = @import("value.zig").Table;
 const Environment = @import("env.zig").Environment;
 const RuntimeError = @import("errors.zig").RuntimeError;
 
 fn expectArgs(args: []const Value, n: usize) RuntimeError!void {
     if (args.len != n) return error.WrongArgCount;
+}
+
+//extracts a table or error
+fn asTable(v: Value) RuntimeError!*Table {
+    return switch (v) {
+        .table => |t| t,
+        else => error.TypeMismatch,
+    };
 }
 
 //extracts a f64 number or error
@@ -70,6 +79,7 @@ fn builtinString(allocator: std.mem.Allocator, args: []const Value) RuntimeError
         .null => .{ .string = "null" },
         .function => |f| .{ .string = try std.fmt.allocPrint(allocator, "<fn {s}>", .{f.name}) },
         .native => .{ .string = "<native>" },
+        .table => .{ .string = "<table>" },
     };
 }
 

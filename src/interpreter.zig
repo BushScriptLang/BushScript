@@ -2,13 +2,17 @@ const std = @import("std");
 const ast = @import("ast.zig");
 const env = @import("env.zig");
 const value_mod = @import("value.zig");
-const Value = value_mod.Value;
-const Function = value_mod.Function;
+
 const errors = @import("errors.zig");
 
 //only for tests
 const parser_mod = @import("parser.zig");
 const native = @import("native.zig");
+
+//imported types
+const Value = value_mod.Value;
+const Table = value_mod.Table;
+const Function = value_mod.Function;
 
 const max_call_depth = 1000;
 
@@ -39,6 +43,8 @@ pub fn eval(expr: *const ast.Expr, environment: *env.Environment) RuntimeError!V
         .boolean => |b| .{ .boolean = b },
         .number => |n| .{ .number = n },
         .null => .null,
+        .table => |t| try evalTable(t.items, environment),
+        .index => |ix| try evalIndex(ix.object, ix.key, ix.line, environment),
 
         .identifier => |id| environment.get(id.name) orelse return fail(
             id.line,
@@ -64,6 +70,38 @@ pub fn evalCall(callee_expr: *const ast.Expr, arg_exprs: []const *ast.Expr, line
         .native => |f| try callNative(f, arg_exprs, line, environment),
         else => fail(line, error.TypeMismatch, "cannot call {s}", .{callee_val.typeName()}),
     };
+}
+
+fn evalTable(items: []const ast.TableItem, environment: *env.Environment) RuntimeError!Value {
+    const table = try environment.allocator.create(Table);
+    table.* = Table.init(environment.allocator);
+
+    for (items) |item| {
+        switch (item) {
+            .positional => |expr| {
+                const val = try eval(expr, environment);
+                try table.array.append(table.allocator, val);
+            },
+            .named => |entry| {
+                const val = try eval(entry.value, environment);
+                try table.set(.{ .string = entry.key }, val);
+            },
+        }
+    }
+
+    return .{ .table = table };
+}
+
+fn evalIndex(obj_expr: *const ast.Expr, key_expr: *const ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
+    const obj_val = try eval(obj_expr, environment);
+    const key_val = try eval(key_expr, environment);
+
+    const table = switch (obj_val) {
+        .table => |t| t,
+        else => return fail(line, error.TypeMismatch, "cannot index {s}", .{obj_val.typeName()}),
+    };
+
+    return table.get(key_val);
 }
 
 fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, line: usize, environment: *env.Environment) RuntimeError!Value {
@@ -127,9 +165,30 @@ pub fn exec(stmt: ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
         },
         //assign a value for variable
         .assign => |s| {
-            const val = try eval(s.value, environment);
-            if (!environment.assign(s.name, val)) {
-                return fail(s.line, error.UndefinedVariable, "undefined variable '{s}'", .{s.name});
+            switch (s.target.*) {
+                .identifier => |id| {
+                    const val = try eval(s.value, environment);
+                    if (!environment.assign(id.name, val)) {
+                        return fail(s.line, error.UndefinedVariable, "undefined variable '{s}'", .{id.name});
+                    }
+                },
+                .index => |ix| {
+                    const obj_val = try eval(ix.object, environment);
+                    const key_val = try eval(ix.key, environment);
+                    const val = try eval(s.value, environment);
+
+                    const table = switch (obj_val) {
+                        .table => |t| t,
+                        else => return fail(ix.line, error.TypeMismatch, "cannot index {s}", .{obj_val.typeName()}),
+                    };
+
+                    table.set(key_val, val) catch |err| switch (err) {
+                        error.InvalidKey => return fail(ix.line, err, "table key must be a string or an integer", .{}),
+                        error.OutOfRange => return fail(ix.line, err, "index out of range (use the next free index to append)", .{}),
+                        else => return err,
+                    };
+                },
+                else => unreachable,
             }
             return .normal;
         },
@@ -338,4 +397,56 @@ test "execution: diagnostic line numbers and messages" {
     ;
     try std.testing.expectError(error.DivisionByZero, runSource(&arena, &environment, fn_code));
     try std.testing.expectEqual(@as(usize, 3), errors.diagnostic.line);
+}
+
+test "execution: tables, indexing, methods, push, and math module" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var environment = env.Environment.init(arena.allocator(), null);
+    defer environment.deinit();
+    try native.registerAll(&environment);
+
+    // Array indexing, named fields, mutation, and nested tables
+    try runSource(&arena, &environment,
+        \\let t1 = { 10, 20, 30 }
+        \\let r1 = t1[1]
+        \\let t2 = { a = 1, b = 2 }
+        \\let r2 = t2.a + t2.b
+        \\let t3 = {}
+        \\t3.x = 5
+        \\let r3 = t3.x
+        \\t3[0] = 7
+        \\t3[1] = 8
+        \\let r4 = t3[1]
+        \\let t4 = { a = { b = 3 } }
+        \\let r5 = t4.a.b
+    );
+    try std.testing.expect(environment.get("r1").?.equals(.{ .number = 20 }));
+    try std.testing.expect(environment.get("r2").?.equals(.{ .number = 3 }));
+    try std.testing.expect(environment.get("r3").?.equals(.{ .number = 5 }));
+    try std.testing.expect(environment.get("r4").?.equals(.{ .number = 8 }));
+    try std.testing.expect(environment.get("r5").?.equals(.{ .number = 3 }));
+
+    // Reference semantics, missing keys, functions in tables, and equality
+    try runSource(&arena, &environment,
+        \\let a = {}
+        \\let b = a
+        \\b.x = 1
+        \\let r_ref = a.x
+        \\let r_miss = a.missing
+        \\let r_float = a[1.5]
+        \\fn f() return 5 end
+        \\let tf = {}
+        \\tf.f = f
+        \\let r_fn = tf.f()
+        \\let r_eq1 = a == a
+        \\let r_eq2 = {} == {}
+    );
+    try std.testing.expect(environment.get("r_ref").?.equals(.{ .number = 1 }));
+    try std.testing.expect(environment.get("r_miss").?.equals(.null));
+    try std.testing.expect(environment.get("r_float").?.equals(.null));
+    try std.testing.expect(environment.get("r_fn").?.equals(.{ .number = 5 }));
+    try std.testing.expect(environment.get("r_eq1").?.equals(.{ .boolean = true }));
+    try std.testing.expect(environment.get("r_eq2").?.equals(.{ .boolean = false }));
 }

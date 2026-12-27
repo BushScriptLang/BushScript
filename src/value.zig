@@ -45,7 +45,7 @@ pub const Table = struct {
                 return .null;
             },
             .string => |s| self.fields.get(s) orelse .null,
-            else => null,
+            else => .null,
         };
     }
 
@@ -61,7 +61,7 @@ pub const Table = struct {
                 } else if (idx == len) {
                     try self.array.append(self.allocator, value);
                 } else {
-                    return RuntimeError.OutOfMemory;
+                    return error.OutOfRange;
                 }
             },
             .string => |s| {
@@ -194,7 +194,7 @@ test "Table: array, fields, deletion, and key errors" {
     try std.testing.expect(t.get(.{ .string = "missing" }).equals(.null));
 
     //indexOutOfRange when skipping indices
-    try std.testing.expectError(error.IndexOutOfRange, t.set(.{ .number = 5 }, .{ .number = 50 }));
+    try std.testing.expectError(error.OutOfRange, t.set(.{ .number = 5 }, .{ .number = 50 }));
 
     //invalidKey for negative, float, and boolean keys
     try std.testing.expectError(error.InvalidKey, t.set(.{ .number = -1 }, .{ .number = 1 }));
