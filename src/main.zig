@@ -9,7 +9,7 @@ const errors = @import("errors.zig");
 fn printDiagnostic(path: []const u8, source: []const u8, fallback_err: anyerror) void {
     const diag = &errors.diagnostic;
     if (diag.line > 0 and diag.len > 0) {
-        std.debug.print("{s}:{d}: error: {s}\n", .{ path, diag.line, diag.message() });
+        std.debug.print("[bsc] {s}:{d}: error: {s}\n", .{ path, diag.line, diag.message() });
 
         var lines = std.mem.splitScalar(u8, source, '\n');
         var current_line: usize = 1;

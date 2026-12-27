@@ -13,6 +13,69 @@ pub const Function = struct {
     closure: *Environment,
 };
 
+fn indexFromNum(n: f64) ?usize {
+    if (n < 0 or n != @floor(n) or n > 1e15) return null;
+    const i: usize = @intFromFloat(n);
+    return i;
+}
+
+//table type
+pub const Table = struct {
+    allocator: std.mem.Allocator,
+    array: std.ArrayList(Value),
+    fields: std.StringHashMap(Value),
+
+    //init func
+    pub fn init(allocator: std.mem.Allocator) Table {
+        return .{
+            .allocator = allocator,
+            .array = .empty,
+            .fields = std.StringHashMap(Value).init(allocator),
+        };
+    }
+
+    //a function to retrieve a value from a table by key name
+    pub fn get(self: *const Table, key: Value) Value {
+        return switch (key) {
+            .number => |n| {
+                const idx = indexFromNum(n) orelse return .null;
+                if (idx < self.array.items.len) {
+                    return self.array.items[idx];
+                }
+                return .null;
+            },
+            .string => |s| self.fields.get(s) orelse .null,
+            else => null,
+        };
+    }
+
+    //function to set the value of a key
+    pub fn set(self: *Table, key: Value, value: Value) RuntimeError!void {
+        switch (key) {
+            .number => |n| {
+                const idx = indexFromNum(n) orelse return RuntimeError.InvalidKey;
+                const len = self.array.items.len;
+
+                if (idx < len) {
+                    self.array.items[idx] = value;
+                } else if (idx == len) {
+                    try self.array.append(self.allocator, value);
+                } else {
+                    return RuntimeError.OutOfMemory;
+                }
+            },
+            .string => |s| {
+                if (value == .null) {
+                    _ = self.fields.remove(s);
+                } else {
+                    try self.fields.put(s, value);
+                }
+            },
+            else => return RuntimeError.InvalidKey,
+        }
+    }
+};
+
 pub const Value = union(enum) {
     number: f64,
     string: []const u8,
@@ -20,6 +83,7 @@ pub const Value = union(enum) {
     null,
     function: *Function,
     native: NativeFn,
+    table: *Table,
 
     //function for checking value truthy
     pub fn isTruthy(self: Value) bool {
@@ -44,6 +108,7 @@ pub const Value = union(enum) {
             .boolean => |val| val == b.boolean,
             .function => |val| val == b.function,
             .native => |val| val == b.native,
+            .table => |val| val == b.table,
         };
     }
 
@@ -54,6 +119,7 @@ pub const Value = union(enum) {
             .boolean => "boolean",
             .null => "null",
             .function, .native => "function",
+            .table => "table",
         };
     }
 
@@ -65,6 +131,7 @@ pub const Value = union(enum) {
             .null => std.debug.print("null\n", .{}),
             .function => |f| std.debug.print("<fn {s}>", .{f.name}),
             .native => std.debug.print("<native>", .{}),
+            .table => std.debug.print("<table>", .{}),
         }
     }
 };
@@ -105,4 +172,37 @@ test "Value.equals" {
     try expect(!(Value{ .number = 1 }).equals(.{ .boolean = true }));
     try expect(!(Value{ .string = "" }).equals(.null));
     try expect(!(Value{ .string = "123" }).equals(.{ .number = 123 }));
+}
+
+test "Table: array, fields, deletion, and key errors" {
+    var t = Table.init(std.testing.allocator);
+    defer t.array.deinit(t.allocator);
+    defer t.fields.deinit();
+
+    //array indices 0, 1
+    try t.set(.{ .number = 0 }, .{ .number = 10 });
+    try t.set(.{ .number = 1 }, .{ .number = 20 });
+    try std.testing.expect(t.get(.{ .number = 0 }).equals(.{ .number = 10 }));
+    try std.testing.expect(t.get(.{ .number = 1 }).equals(.{ .number = 20 }));
+
+    //string fields
+    try t.set(.{ .string = "name" }, .{ .string = "Bush" });
+    try std.testing.expect(t.get(.{ .string = "name" }).equals(.{ .string = "Bush" }));
+
+    //missing keys return null
+    try std.testing.expect(t.get(.{ .number = 99 }).equals(.null));
+    try std.testing.expect(t.get(.{ .string = "missing" }).equals(.null));
+
+    //indexOutOfRange when skipping indices
+    try std.testing.expectError(error.IndexOutOfRange, t.set(.{ .number = 5 }, .{ .number = 50 }));
+
+    //invalidKey for negative, float, and boolean keys
+    try std.testing.expectError(error.InvalidKey, t.set(.{ .number = -1 }, .{ .number = 1 }));
+    try std.testing.expectError(error.InvalidKey, t.set(.{ .number = 1.5 }, .{ .number = 1 }));
+    try std.testing.expectError(error.InvalidKey, t.set(.{ .boolean = true }, .{ .number = 1 }));
+
+    //setting string field to null removes it
+    try t.set(.{ .string = "name" }, .null);
+    try std.testing.expect(t.get(.{ .string = "name" }).equals(.null));
+    try std.testing.expectEqual(@as(usize, 0), t.fields.count());
 }

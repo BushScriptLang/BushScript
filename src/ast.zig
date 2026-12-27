@@ -1,6 +1,12 @@
 const std = @import("std");
 const token = @import("token.zig");
 
+//a type for table items
+pub const TableItem = union(enum) {
+    positional: *Expr,
+    named: struct { key: []const u8, value: *Expr },
+};
+
 //binary operators
 pub const BinaryOp = enum {
     add,
@@ -32,6 +38,8 @@ pub const Expr = union(enum) {
     unary: struct { op: UnaryOp, operand: *Expr, line: usize },
     binary: struct { left: *Expr, op: BinaryOp, right: *Expr, line: usize },
     call: struct { callee: *Expr, args: []*Expr, line: usize },
+    table: struct { items: []TableItem, line: usize },
+    index: struct { object: *Expr, key: *Expr, line: usize },
 };
 
 //functions for test
@@ -56,7 +64,7 @@ fn makeBinary(alloc: std.mem.Allocator, left: *Expr, op: BinaryOp, right: *Expr)
 
 pub const Stmt = union(enum) {
     let: struct { name: []const u8, value: *Expr },
-    assign: struct { name: []const u8, value: *Expr, line: usize },
+    assign: struct { target: *Expr, value: *Expr, line: usize },
     expression: *Expr,
     if_: struct { condition: *Expr, then_body: []Stmt, else_body: ?[]Stmt },
     while_: struct { condition: *Expr, body: []Stmt },

@@ -1,4 +1,5 @@
 .zig-cache/
+.vscode/
 zig-out/
 
 test.bsc

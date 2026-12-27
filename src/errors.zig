@@ -7,6 +7,8 @@ pub const RuntimeError = error{
     OutOfMemory,
     WrongArgCount,
     StackOverflow,
+    InvalidKey,
+    OutOfRange,
 };
 
 pub const Diagnostic = struct {

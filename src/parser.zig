@@ -56,7 +56,7 @@ pub const Parser = struct {
         if (self.check(tag)) {
             return self.advance();
         }
-        //
+
         errors.diagnostic.set(
             self.current.line,
             "expected '{s}', found '{s}'",
@@ -107,6 +107,10 @@ pub const Parser = struct {
                 _ = try self.consume(.@")"); // want ')'
                 return expr;
             },
+            .@"{" => {
+                _ = self.advance();
+                return self.parseTable();
+            },
             else => {
                 errors.diagnostic.set(self.current.line, "unexpected '{s}'", .{self.current.lexeme});
                 return error.UnexpectedToken;
@@ -114,33 +118,86 @@ pub const Parser = struct {
         };
     }
 
-    fn parseCall(self: *Parser) ParseError!*ast.Expr {
+    fn parsePostfix(self: *Parser) ParseError!*ast.Expr {
         var expr = try self.parsePrimary();
 
-        while (self.match(.@"(")) {
-            const line = self.previous.line;
-            var args: std.ArrayList(*ast.Expr) = .empty;
-            errdefer args.deinit(self.allocator);
+        while (true) {
+            if (self.match(.@"(")) {
+                const line = self.previous.line;
+                var args: std.ArrayList(*ast.Expr) = .empty;
+                errdefer args.deinit(self.allocator);
 
-            //arguments searching
-            if (!self.check(.@")")) {
-                while (true) {
-                    const arg = try self.parseExpression();
-                    try args.append(self.allocator, arg);
-                    if (!self.match(.@",")) break;
+                if (!self.check(.@")")) {
+                    while (true) {
+                        const arg = try self.parseExpression();
+                        try args.append(self.allocator, arg);
+                        if (!self.match(.@",")) break;
+                    }
                 }
-            }
 
-            _ = try self.consume(.@")");
-            const args_slice = try args.toOwnedSlice(self.allocator);
-            expr = try self.newNode(.{ .call = .{
-                .callee = expr,
-                .args = args_slice,
-                .line = line,
-            } });
+                _ = try self.consume(.@")");
+                expr = try self.newNode(.{ .call = .{
+                    .callee = expr,
+                    .args = try args.toOwnedSlice(self.allocator),
+                    .line = line,
+                } });
+            } else if (self.match(.@"[")) {
+                const line = self.previous.line;
+                const key = try self.parseExpression();
+                _ = try self.consume(.@"]");
+                expr = try self.newNode(.{ .index = .{
+                    .object = expr,
+                    .key = key,
+                    .line = line,
+                } });
+            } else if (self.match(.@".")) {
+                const line = self.previous.line;
+                const field_tok = try self.consume(.identifier);
+                const key = try self.newNode(.{ .string = field_tok.lexeme });
+                expr = try self.newNode(.{ .index = .{
+                    .object = expr,
+                    .key = key,
+                    .line = line,
+                } });
+            } else {
+                break;
+            }
         }
 
         return expr;
+    }
+
+    fn parseTable(self: *Parser) ParseError!*ast.Expr {
+        const line = self.previous.line;
+        var items: std.ArrayList(ast.TableItem) = .empty;
+        errdefer items.deinit(self.allocator);
+
+        while (!self.check(.@"}") and !self.check(.eof)) {
+            const expr = try self.parseExpression();
+            if (self.match(.@"=")) {
+                const eq_line = self.previous.line;
+                switch (expr.*) {
+                    .identifier => |id| {
+                        const val = try self.parseExpression();
+                        try items.append(self.allocator, .{ .named = .{ .key = id.name, .value = val } });
+                    },
+                    else => {
+                        errors.diagnostic.set(eq_line, "table field name must be an identifier", .{});
+                        return ParseError.UnexpectedToken;
+                    },
+                }
+            } else {
+                try items.append(self.allocator, .{ .positional = expr });
+            }
+
+            if (!self.match(.@",")) break;
+        }
+        _ = try self.consume(.@"}");
+
+        return self.newNode(.{ .table = .{
+            .items = try items.toOwnedSlice(self.allocator),
+            .line = line,
+        } });
     }
 
     fn parseUnary(self: *Parser) ParseError!*ast.Expr {
@@ -150,7 +207,7 @@ pub const Parser = struct {
             const operand = try self.parseUnary();
             return self.newNode(.{ .unary = .{ .op = op, .operand = operand, .line = line } });
         }
-        return self.parseCall();
+        return self.parsePostfix();
     }
 
     fn parseFactor(self: *Parser) ParseError!*ast.Expr {
@@ -366,15 +423,18 @@ pub const Parser = struct {
                 if (self.match(.@"=")) {
                     const line = self.previous.line;
                     switch (expr.*) {
-                        .identifier => |id| {
+                        .identifier, .index => {
                             const value = try self.parseExpression();
                             return .{ .assign = .{
-                                .name = id.name,
+                                .target = expr,
                                 .value = value,
                                 .line = line,
                             } };
                         },
-                        else => return error.UnexpectedToken,
+                        else => {
+                            errors.diagnostic.set(line, "invalid assignment target", .{});
+                            return ParseError.UnexpectedToken;
+                        },
                     }
                 }
                 return .{ .expression = expr };
@@ -531,4 +591,71 @@ test "parser: diagnostic line numbers on syntax errors" {
     var parser = Parser.init(arena.allocator(), "let x = 1\nlet y = (2");
     try std.testing.expectError(error.UnexpectedToken, parser.parseProgram());
     try std.testing.expectEqual(@as(usize, 2), errors.diagnostic.line);
+}
+
+test "parser: tables, indexing, dot access, and index assignment" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    //empty, positional, named, and mixed table with trailing comma
+    {
+        const t0 = try parseSource(&arena, "{}");
+        try std.testing.expectEqual(@as(usize, 0), t0.table.items.len);
+
+        const t1 = try parseSource(&arena, "{ 1, 2, 3 }");
+        try std.testing.expectEqual(@as(usize, 3), t1.table.items.len);
+        try std.testing.expectEqual(@as(f64, 2), t1.table.items[1].positional.number);
+
+        const t2 = try parseSource(&arena, "{ a = 1, b = 2 }");
+        try std.testing.expectEqual(@as(usize, 2), t2.table.items.len);
+        try std.testing.expectEqualStrings("a", t2.table.items[0].named.key);
+        try std.testing.expectEqual(@as(f64, 1), t2.table.items[0].named.value.number);
+
+        const t3 = try parseSource(&arena, "{ 1, a = 2, 3, }");
+        try std.testing.expectEqual(@as(usize, 3), t3.table.items.len);
+        try std.testing.expectEqual(@as(f64, 1), t3.table.items[0].positional.number);
+        try std.testing.expectEqualStrings("a", t3.table.items[1].named.key);
+        try std.testing.expectEqual(@as(f64, 3), t3.table.items[2].positional.number);
+    }
+
+    //t.name desugars to index with string key "name"
+    {
+        const expr = try parseSource(&arena, "t.name");
+        try std.testing.expectEqualStrings("t", expr.index.object.identifier.name);
+        try std.testing.expectEqualStrings("name", expr.index.key.string);
+    }
+
+    //t[1 + 1] has binary key expression
+    {
+        const expr = try parseSource(&arena, "t[1 + 1]");
+        try std.testing.expectEqualStrings("t", expr.index.object.identifier.name);
+        try std.testing.expect(expr.index.key.* == .binary);
+    }
+
+    //chained access t.a.b -> .index(.index(t, "a"), "b")
+    {
+        const expr = try parseSource(&arena, "t.a.b");
+        try std.testing.expectEqualStrings("b", expr.index.key.string);
+        try std.testing.expectEqualStrings("a", expr.index.object.index.key.string);
+        try std.testing.expectEqualStrings("t", expr.index.object.index.object.identifier.name);
+    }
+
+    //assignment to index/field: t.x = 5 and t[0] = 1
+    {
+        const p1 = try parseProgramHelper(arena.allocator(), "t.x = 5");
+        try std.testing.expect(p1[0].assign.target.* == .index);
+        try std.testing.expectEqualStrings("x", p1[0].assign.target.index.key.string);
+
+        const p2 = try parseProgramHelper(arena.allocator(), "t[0] = 1");
+        try std.testing.expect(p2[0].assign.target.* == .index);
+        try std.testing.expectEqual(@as(f64, 0), p2[0].assign.target.index.key.number);
+    }
+
+    //syntax errors
+    try std.testing.expectError(error.UnexpectedToken, parseProgramHelper(arena.allocator(), "f() = 1"));
+    try std.testing.expectError(error.UnexpectedToken, parseProgramHelper(arena.allocator(), "1 = 2"));
+    try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "{ 1 = 2 }"));
+    try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "{ 1, 2"));
+    try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "t.1"));
+    try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "t["));
 }
