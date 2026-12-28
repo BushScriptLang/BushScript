@@ -1,14 +1,14 @@
-# About Us 
+## About Us 
 
-## · What is BushScript?
+### · What is BushScript?
 
 A simple and lightweight programming language designed for creating basic scripts.
 
-## · How is BushScript implemented?
+### · How is BushScript implemented?
 
 BushScript is developed in the Zig programming language and functions as a tree-walking interpreter.
 
-## · Who created BushScript?
+### · Who created BushScript?
 
 BushScript was developed by [arsromnov](https://github.com/arsromnov), with contributions from the following contributors:
 
