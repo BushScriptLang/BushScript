@@ -2,7 +2,7 @@
 ```lua
 log("hello world")
 ```
-добро пожаловть в документацию BushScript!
+welcome to BushScript!
 
 ---
-[О нас](about.md) · [Скачать](https://github.com/BushScriptLang/BushScript/releases) · [Документация](docs.md) · [Список изменений](changelog.md)
+[About](about.md) · [Download](https://github.com/BushScriptLang/BushScript/releases) · [Documentation](docs.md) · [Changelog](changelog.md)

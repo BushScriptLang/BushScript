@@ -1,26 +1,27 @@
-# О нас
+# About Us 
 
-## · Что такое BushScript?
+## · What is BushScript?
 
-Простой и легковестный язык программирования, созданный для создания простых скриптов
+A simple and lightweight programming language designed for creating basic scripts.
 
-## · Как реализован BushScript?
+## · How is BushScript implemented?
 
-BushScript разработан на языке программирования zig, он работает по принципу tree-walking интерпритатора
+BushScript is developed in the Zig programming language and functions as a tree-walking interpreter.
 
-## · Кем создан BushScript?
+## · Who created BushScript?
 
-BushScript был разработан [arsromnov](github.com/arsromnov) и получил вклад от этих контрибьютеров
+BushScript was developed by [arsromnov](https://github.com/arsromnov), with contributions from the following contributors:
 
 <a href="https://github.com/bushscriptlang/bushscript/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=bushscriptlang/bushscript" />
 </a>
 
-и да, их пока что не особо много
+(And yes, there aren't many of them just yet.)
 
 
-### + Нас поддерживают 
+### + Who supports us?
+There are no supporters yet but you could be the first!
 
 
 ---
-[О нас](about.md) · [Скачать](https://github.com/BushScriptLang/BushScript/releases) · [Документация](docs.md) · [Список изменений](changelog.md)
+[About](about.md) · [Download](https://github.com/BushScriptLang/BushScript/releases) · [Documentation](docs.md) · [Changelog](changelog.md)
