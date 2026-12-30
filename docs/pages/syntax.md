@@ -51,7 +51,5 @@ while (true) --condition in ()
     --code
 end
 ```
-
-
 ---
-[About](about.md) · [Download](https://github.com/BushScriptLang/BushScript/releases) · [Documentation](docs.md) · [Changelog](changelog.md)
+[About](../about.md) · [Download](https://github.com/BushScriptLang/BushScript/releases) · [Documentation](../docs.md) · [Changelog](../changelog.md)

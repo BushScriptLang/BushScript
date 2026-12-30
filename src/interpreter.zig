@@ -7,7 +7,7 @@ const errors = @import("errors.zig");
 
 //only for tests
 const parser_mod = @import("parser.zig");
-const native = @import("native.zig");
+const native = @import("lib/core.zig");
 
 //imported types
 const Value = value_mod.Value;
@@ -110,7 +110,7 @@ fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, line: usize, envi
     }
 
     const frame = try environment.allocator.create(env.Environment);
-    frame.* = env.Environment.init(environment.allocator, func.closure);
+    frame.* = env.Environment.init(environment.allocator, environment.io, func.closure);
     frame.depth = environment.depth + 1;
 
     for (func.params, arg_exprs) |param_name, arg_expr| {
@@ -134,7 +134,7 @@ fn callNative(f: value_mod.NativeFn, arg_exprs: []const *ast.Expr, line: usize, 
         buf[i] = try eval(arg_expr, environment);
     }
 
-    return f(environment.allocator, buf[0..arg_exprs.len]) catch |err| {
+    return f(environment, buf[0..arg_exprs.len]) catch |err| {
         return fail(line, err, "error in native function ({s})", .{@errorName(err)});
     };
 }
@@ -142,7 +142,7 @@ fn callNative(f: value_mod.NativeFn, arg_exprs: []const *ast.Expr, line: usize, 
 fn execScoped(stmts: []const ast.Stmt, parent: *env.Environment) RuntimeError!Flow {
     if (!declaresNames(stmts)) return execBlock(stmts, parent);
     const scope = try parent.allocator.create(env.Environment);
-    scope.* = env.Environment.init(parent.allocator, parent);
+    scope.* = env.Environment.init(parent.allocator, parent.io, parent);
     scope.depth = parent.depth;
     return try execBlock(stmts, scope);
 }
@@ -306,7 +306,7 @@ fn runSource(arena: *std.heap.ArenaAllocator, Environment: *env.Environment, sou
 
 //tests and support functions for it
 fn evalSource(arena: *std.heap.ArenaAllocator, source: []const u8) !Value {
-    var Environment = env.Environment.init(arena.allocator(), null);
+    var Environment = env.Environment.init(arena.allocator(), std.testing.io, null);
     defer Environment.deinit();
     var parser = parser_mod.Parser.init(arena.allocator(), source);
     const expr = try parser.parseExpression();
@@ -367,7 +367,7 @@ test "execution: diagnostic line numbers and messages" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var environment = env.Environment.init(arena.allocator(), null);
+    var environment = env.Environment.init(arena.allocator(), std.testing.io, null);
     defer environment.deinit();
     try native.registerAll(&environment);
 
@@ -403,7 +403,7 @@ test "execution: tables, indexing, methods, push, and math module" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var environment = env.Environment.init(arena.allocator(), null);
+    var environment = env.Environment.init(arena.allocator(), std.testing.io, null);
     defer environment.deinit();
     try native.registerAll(&environment);
 
@@ -449,4 +449,61 @@ test "execution: tables, indexing, methods, push, and math module" {
     try std.testing.expect(environment.get("r_fn").?.equals(.{ .number = 5 }));
     try std.testing.expect(environment.get("r_eq1").?.equals(.{ .boolean = true }));
     try std.testing.expect(environment.get("r_eq2").?.equals(.{ .boolean = false }));
+}
+
+test "execution: stdlib modules (math, table, io)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var environment = env.Environment.init(arena.allocator(), std.testing.io, null);
+    defer environment.deinit();
+    try native.registerAll(&environment);
+
+    //math module functions and constants
+    try runSource(&arena, &environment,
+        \\let r_sqrt = math.sqrt(16)
+        \\let r_max = math.max(2, 7)
+        \\let r_min = math.min(2, 7)
+        \\let r_pow = math.pow(2, 3)
+        \\let r_pi = math.pi > 3
+    );
+    try std.testing.expect(environment.get("r_sqrt").?.equals(.{ .number = 4 }));
+    try std.testing.expect(environment.get("r_max").?.equals(.{ .number = 7 }));
+    try std.testing.expect(environment.get("r_min").?.equals(.{ .number = 2 }));
+    try std.testing.expect(environment.get("r_pow").?.equals(.{ .number = 8 }));
+    try std.testing.expect(environment.get("r_pi").?.equals(.{ .boolean = true }));
+
+    //table module: push, pop, insert, remove, keys
+    try runSource(&arena, &environment,
+        \\let t = {}
+        \\table.push(t, 5)
+        \\table.push(t, 6)
+        \\let r_push = t[1]
+        \\let r_pop = table.pop(t)
+        \\let t2 = { 1, 3 }
+        \\table.insert(t2, 1, 2)
+        \\let r_ins = t2[1]
+        \\let r_ins_len = len(t2)
+        \\let t3 = { 1, 2, 3 }
+        \\let r_rem = table.remove(t3, 0)
+        \\let r_rem_first = t3[0]
+        \\let k = table.keys({ a = 1 })
+        \\let r_key = k[0]
+    );
+    try std.testing.expect(environment.get("r_push").?.equals(.{ .number = 6 }));
+    try std.testing.expect(environment.get("r_pop").?.equals(.{ .number = 6 }));
+    try std.testing.expect(environment.get("r_ins").?.equals(.{ .number = 2 }));
+    try std.testing.expect(environment.get("r_ins_len").?.equals(.{ .number = 3 }));
+    try std.testing.expect(environment.get("r_rem").?.equals(.{ .number = 1 }));
+    try std.testing.expect(environment.get("r_rem_first").?.equals(.{ .number = 2 }));
+    try std.testing.expectEqualStrings("a", environment.get("r_key").?.string);
+
+    //module errors and module shadowing
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "table.push(5, 1)"));
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "math.sqrt(\"a\")"));
+    try std.testing.expectError(error.IndexOutOfRange, runSource(&arena, &environment, "table.remove({}, 0)"));
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "math.nosuch(1)"));
+
+    try runSource(&arena, &environment, "let math = 5 let r_shadow = math");
+    try std.testing.expect(environment.get("r_shadow").?.equals(.{ .number = 5 }));
 }

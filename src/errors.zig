@@ -9,6 +9,7 @@ pub const RuntimeError = error{
     StackOverflow,
     InvalidKey,
     OutOfRange,
+    IoError,
 };
 
 pub const Diagnostic = struct {

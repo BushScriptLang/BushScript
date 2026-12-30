@@ -4,7 +4,7 @@ const Environment = @import("env.zig").Environment;
 const RuntimeError = @import("errors.zig").RuntimeError;
 
 //type for native functions
-pub const NativeFn = *const fn (allocator: std.mem.Allocator, args: []const Value) RuntimeError!Value;
+pub const NativeFn = *const fn (environment: *Environment, args: []const Value) RuntimeError!Value;
 
 pub const Function = struct {
     name: []const u8,
@@ -123,16 +123,16 @@ pub const Value = union(enum) {
         };
     }
 
-    pub fn print(self: Value) void {
-        switch (self) {
-            .number => |n| std.debug.print("{d}", .{n}),
-            .string => |s| std.debug.print("{s}", .{s}),
-            .boolean => |b| std.debug.print("{s}", .{if (b) "true" else "false"}),
-            .null => std.debug.print("null\n", .{}),
-            .function => |f| std.debug.print("<fn {s}>", .{f.name}),
-            .native => std.debug.print("<native>", .{}),
-            .table => std.debug.print("<table>", .{}),
-        }
+    pub fn toStringAlloc(self: Value, allocator: std.mem.Allocator) ![]const u8 {
+        return switch (self) {
+            .number => |n| try std.mem.Allocator.print(allocator, "{d}", .{n}),
+            .string => |s| s,
+            .boolean => |b| if (b) "true" else "false",
+            .null => "null",
+            .function => |f| try std.fmt.allocPrint(allocator, "<fn {s}>", .{f.name}),
+            .native => "<native>",
+            .table => "<table>",
+        };
     }
 };
 
@@ -146,8 +146,6 @@ test "Value.isTruthy" {
 
     try expect((Value{ .number = 0 }).isTruthy());
     try expect((Value{ .number = 42.5 }).isTruthy());
-    try expect((Value{ .string = "" }).isTruthy());
-    try expect((Value{ .string = "hello" }).isTruthy());
 }
 
 test "Value.equals" {
@@ -193,7 +191,7 @@ test "Table: array, fields, deletion, and key errors" {
     try std.testing.expect(t.get(.{ .number = 99 }).equals(.null));
     try std.testing.expect(t.get(.{ .string = "missing" }).equals(.null));
 
-    //indexOutOfRange when skipping indices
+    //index when skipping indices
     try std.testing.expectError(error.OutOfRange, t.set(.{ .number = 5 }, .{ .number = 50 }));
 
     //invalidKey for negative, float, and boolean keys

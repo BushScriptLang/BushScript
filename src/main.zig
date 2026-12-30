@@ -3,7 +3,7 @@ const parser_mod = @import("parser.zig");
 const interpreter = @import("interpreter.zig");
 const Value = @import("value.zig").Value;
 const env = @import("env.zig");
-const native = @import("native.zig");
+const native = @import("lib/core.zig");
 const errors = @import("errors.zig");
 
 fn printDiagnostic(path: []const u8, source: []const u8, fallback_err: anyerror) void {
@@ -51,7 +51,7 @@ pub fn main(init: std.process.Init) !void {
     };
 
     //creating main environment
-    var Environment = env.Environment.init(arena, null);
+    var Environment = env.Environment.init(arena, io, null);
     defer Environment.deinit();
 
     //native functions init

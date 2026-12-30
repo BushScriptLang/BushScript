@@ -10,7 +10,7 @@ BushScript is developed in the Zig programming language and functions as a tree-
 
 ### · Who created BushScript?
 
-BushScript was developed by [arsromnov](https://github.com/arsromnov), with contributions from the following contributors:
+BushScript was developed by [arsromnov](https://github.com/arsromnov), with contributions from the following people:
 
 <a href="https://github.com/bushscriptlang/bushscript/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=bushscriptlang/bushscript" />
