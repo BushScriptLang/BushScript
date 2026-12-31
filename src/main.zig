@@ -45,7 +45,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, path, "-h") or std.mem.eql(u8, path, "--help")) {
-        std.debug.print("Usage: bsc <filename> \n Options: \n -v, --version: show version \n -h, --help: show this messange", .{});
+        std.debug.print("Usage: bsc <filename> \nOptions: \n -v, --version: show version \n -h, --help: show this messange", .{});
         return;
     }
 
