@@ -30,6 +30,7 @@ pub const TokenType = enum {
     @"]",
     @"(",
     @")",
+    @"..",
     //comparison operators
     @"!",
     @"==",

@@ -1,5 +1,17 @@
 # Syntax refense
 
+### Operators
+
+BushScript supports the following binary operators: `+, -, *, /, =, !=, <, <=, >, >=, and, or` and the following unary operators: `-(negate), !`
+
+the language uses strict dynamic typing. The compatibility of values ​​is determined by whether they support the requested operation or interface. Attempting to apply an operator to incompatible types (for example, 1 + "hello") will result in an error.
+
+the language also features concatenation (`..`, used like `let x = "2 +" .. 1`), but _every concatenation operation permanently occupies memory._
+
+### Data Types
+
+//TODO
+
 ### Variables
 
 ```javascript

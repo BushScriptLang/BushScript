@@ -242,8 +242,25 @@ pub const Parser = struct {
         return left;
     }
 
-    fn parseComparison(self: *Parser) ParseError!*ast.Expr {
+    fn parseConcat(self: *Parser) ParseError!*ast.Expr {
         var left = try self.parseTerm();
+
+        while (self.match(.@"..")) {
+            const line = self.previous.line;
+            const right = try self.parseTerm();
+            left = try self.newNode(.{ .binary = .{
+                .left = left,
+                .op = .concat,
+                .right = right,
+                .line = line,
+            } });
+        }
+
+        return left;
+    }
+
+    fn parseComparison(self: *Parser) ParseError!*ast.Expr {
+        var left = try self.parseConcat();
 
         while (self.match(.@"<") or self.match(.@"<=") or self.match(.@">") or self.match(.@">=")) {
             const line = self.previous.line;

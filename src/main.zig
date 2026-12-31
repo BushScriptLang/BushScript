@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
     };
 
     if (std.mem.eql(u8, path, "-v")) {
-        std.debug.print("BushScript 1.0.0, 2026, by arsromnov and contributors\n", .{});
+        std.debug.print("BushScript 1.0.0, 2027, by arsromnov and contributors\n", .{});
         return;
     }
 

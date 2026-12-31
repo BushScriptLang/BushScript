@@ -13,6 +13,7 @@ pub const BinaryOp = enum {
     sub,
     mul,
     div,
+    concat,
     equal,
     not_equal,
     less,

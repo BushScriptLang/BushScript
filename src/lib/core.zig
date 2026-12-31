@@ -36,8 +36,11 @@ fn builtinTypeOf(environment: *Environment, args: []const Value) RuntimeError!Va
 fn builtinLenOf(environment: *Environment, args: []const Value) RuntimeError!Value {
     _ = environment;
     try util.expectArgs(args, 1);
-    const s = try util.asString(args[0]);
-    return .{ .number = @floatFromInt(s.len) };
+    return switch (args[0]) {
+        .string => |s| .{ .number = @floatFromInt(s.len) },
+        .table => |t| .{ .number = @floatFromInt(t.array.items.len) },
+        else => error.TypeMismatch,
+    };
 }
 
 //Number()

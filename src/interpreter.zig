@@ -271,6 +271,19 @@ fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, l
     switch (op) {
         .equal => return .{ .boolean = l.equals(r) },
         .not_equal => return .{ .boolean = !l.equals(r) },
+        .concat => {
+            //type check
+            if (l != .string and l != .number) {
+                return fail(line, error.TypeMismatch, "cannot concatenate {s}", .{l.typeName()});
+            }
+            if (r != .string and r != .number) {
+                return fail(line, error.TypeMismatch, "cannot concatenate {s}", .{r.typeName()});
+            }
+            const ls = try l.toStringAlloc(environment.allocator);
+            const rs = try r.toStringAlloc(environment.allocator);
+            const joined = try std.mem.concat(environment.allocator, u8, &.{ ls, rs });
+            return .{ .string = joined };
+        },
         else => {},
     }
 
@@ -483,7 +496,7 @@ test "execution: stdlib modules (math, table, io)" {
         \\let t2 = { 1, 3 }
         \\table.insert(t2, 1, 2)
         \\let r_ins = t2[1]
-        \\let r_ins_len = len(t2)
+        \\let r_ins_len = lenOf(t2)
         \\let t3 = { 1, 2, 3 }
         \\let r_rem = table.remove(t3, 0)
         \\let r_rem_first = t3[0]
@@ -501,9 +514,32 @@ test "execution: stdlib modules (math, table, io)" {
     //module errors and module shadowing
     try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "table.push(5, 1)"));
     try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "math.sqrt(\"a\")"));
-    try std.testing.expectError(error.IndexOutOfRange, runSource(&arena, &environment, "table.remove({}, 0)"));
+    try std.testing.expectError(error.OutOfRange, runSource(&arena, &environment, "table.remove({}, 0)"));
     try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "math.nosuch(1)"));
 
     try runSource(&arena, &environment, "let math = 5 let r_shadow = math");
     try std.testing.expect(environment.get("r_shadow").?.equals(.{ .number = 5 }));
+}
+
+test "execution: string concatenation (..)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var environment = env.Environment.init(arena.allocator(), std.testing.io, null);
+    defer environment.deinit();
+
+    try runSource(&arena, &environment,
+        \\let r1 = "a" .. "b"
+        \\let r2 = "n=" .. 5
+        \\let r3 = "a" .. "b" .. "c"
+        \\let r4 = 1 + 2 .. ""
+    );
+    try std.testing.expectEqualStrings("ab", environment.get("r1").?.string);
+    try std.testing.expectEqualStrings("n=5", environment.get("r2").?.string);
+    try std.testing.expectEqualStrings("abc", environment.get("r3").?.string);
+    try std.testing.expectEqualStrings("3", environment.get("r4").?.string);
+
+    // Concatenating boolean or null returns TypeMismatch
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "let r = \"x\" .. true"));
+    try std.testing.expectError(error.TypeMismatch, runSource(&arena, &environment, "let r = null .. \"x\""));
 }

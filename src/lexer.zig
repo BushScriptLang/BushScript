@@ -168,7 +168,7 @@ pub const Lexer = struct {
             '-' => self.makeToken(.@"-"),
             '*' => self.makeToken(.@"*"),
             '/' => self.makeToken(.@"/"),
-            '.' => self.makeToken(.@"."),
+            '.' => self.makeToken(if (self.match('.')) .@".." else .@"."),
             ',' => self.makeToken(.@","),
             '=' => self.makeToken(if (self.match('=')) .@"==" else .@"="),
             '!' => self.makeToken(if (self.match('=')) .@"!=" else .@"!"),
