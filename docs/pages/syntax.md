@@ -6,11 +6,16 @@ BushScript supports the following binary operators: `+, -, *, /, =, !=, <, <=, >
 
 the language uses strict dynamic typing. The compatibility of values ​​is determined by whether they support the requested operation or interface. Attempting to apply an operator to incompatible types (for example, 1 + "hello") will result in an error.
 
-the language also features concatenation (`..`, used like `let x = "2 +" .. 1`), but _every concatenation operation permanently occupies memory._
+the language also features concatenation (`..`, used like `let x = "2 +" .. 1`), but __every concatenation operation permanently occupies memory.__
 
 ### Data Types
 
 //TODO
+
+### Native Functions
+
+//TODO
+
 
 ### Variables
 
@@ -42,25 +47,25 @@ add(1, 2)
 
 ### Comments
 
-```lua
---
+```c
+//comment
 ```
 
 
 ### Conditions and loops
 
-```lua
-if (true) --condition in ()
-    --code
+```javascript
+if (true) //condition in ()
+    //code
 else 
-    --code    
+    //code    
 end
 ```
 - if/else conditions
 
-```lua
-while (true) --condition in ()
-    --code
+```javascript
+while (true) //condition in ()
+    //code
 end
 ```
 ---

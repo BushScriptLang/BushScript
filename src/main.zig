@@ -39,15 +39,20 @@ pub fn main(init: std.process.Init) !void {
         return;
     };
 
-    if (std.mem.eql(u8, path, "-v")) {
+    if (std.mem.eql(u8, path, "-v") or std.mem.eql(u8, path, "--version")) {
         std.debug.print("BushScript 1.0.0, 2027, by arsromnov and contributors\n", .{});
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "-h") or std.mem.eql(u8, path, "--hrlp")) {
+        std.debug.print("Usage: bsc <filename> \n Options: \n -v, --version: show version \n -h, --help: show this messange", .{});
         return;
     }
 
     //reading file
     const source = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(1024 * 1024)) catch |err| {
         std.debug.print("[bsc] {s}: cant read file: {s}\n", .{ path, @errorName(err) });
-        return;
+        std.process.exit(1);
     };
 
     //creating main environment
@@ -62,11 +67,21 @@ pub fn main(init: std.process.Init) !void {
 
     const program = parser.parseProgram() catch |err| {
         printDiagnostic(path, source, err);
-        return;
+        std.process.exit(1);
     };
 
     _ = interpreter.execBlock(program, &Environment) catch |err| {
         printDiagnostic(path, source, err);
-        return;
+        std.process.exit(1);
     };
+}
+
+test {
+    _ = @import("lexer.zig");
+    _ = @import("parser.zig");
+    _ = @import("interpreter.zig");
+    _ = @import("value.zig");
+    _ = @import("env.zig");
+    _ = @import("token.zig");
+    _ = @import("ast.zig");
 }

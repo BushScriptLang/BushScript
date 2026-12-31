@@ -271,7 +271,7 @@ pub const Parser = struct {
                 .@">=" => .greater_equal,
                 else => unreachable,
             };
-            const right = try self.parseTerm();
+            const right = try self.parseConcat();
             left = try self.newNode(.{ .binary = .{ .left = left, .op = op, .right = right, .line = line } });
         }
         return left;

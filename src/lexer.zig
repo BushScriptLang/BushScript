@@ -72,8 +72,8 @@ pub const Lexer = struct {
                     self.line += 1;
                     _ = self.advance();
                 },
-                '-' => {
-                    if (self.peekNext() == '-') {
+                '/' => {
+                    if (self.peekNext() == '/') {
                         while (self.peek() != '\n' and !self.isAtEnd()) {
                             _ = self.advance();
                         }

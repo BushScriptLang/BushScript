@@ -85,7 +85,7 @@ test "Env: child sees parent variables" {
     var global = Environment.init(std.testing.allocator, std.testing.io, null);
     defer global.deinit();
 
-    var local = Environment.init(std.testing.allocator, std.testing.io, null);
+    var local = Environment.init(std.testing.allocator, std.testing.io, &global);
     defer local.deinit();
 
     try global.define("y", .{ .number = 2 });
@@ -97,7 +97,7 @@ test "Env: define in child shadows parent" {
     var global = Environment.init(std.testing.allocator, std.testing.io, null);
     defer global.deinit();
 
-    var local = Environment.init(std.testing.allocator, std.testing.io, null);
+    var local = Environment.init(std.testing.allocator, std.testing.io, &global);
     defer local.deinit();
 
     try global.define("x", .{ .number = 1 });
@@ -129,7 +129,7 @@ test "Env: assign non-existent returns false" {
     var global = Environment.init(std.testing.allocator, std.testing.io, null);
     defer global.deinit();
 
-    var local = Environment.init(std.testing.allocator, std.testing.io, null);
+    var local = Environment.init(std.testing.allocator, std.testing.io, &global);
     defer local.deinit();
 
     try std.testing.expect(!local.assign("unknown", .{ .number = 123 }));
