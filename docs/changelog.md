@@ -2,9 +2,11 @@
 
 
 ---
-> 1 Jan 2026 - 1.0
+> 1 Jan 2027 - 1.0
 
-- (...)
+- Actually, this is the first release of the language.
+
+- And it was in this very release that its (the language's) foundation was established.
 
 
 ---
