@@ -20,6 +20,8 @@ pub const RuntimeError = errors.RuntimeError;
 pub const Flow = union(enum) {
     normal,
     returned: Value,
+    break_,
+    continue_,
 };
 
 fn fail(line: usize, err: RuntimeError, comptime fmt: []const u8, args: anytype) RuntimeError {
@@ -121,6 +123,7 @@ fn callFunction(func: *Function, arg_exprs: []const *ast.Expr, line: usize, envi
     return switch (flow) {
         .normal => .null,
         .returned => |val| val,
+        .break_, .continue_ => unreachable,
     };
 }
 
@@ -150,7 +153,7 @@ fn execScoped(stmts: []const ast.Stmt, parent: *env.Environment) RuntimeError!Fl
 pub fn execBlock(stmts: []const ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
     for (stmts) |stmt| {
         const flow = try exec(stmt, environment);
-        if (flow == .returned) return flow;
+        if (flow != .normal) return flow;
     }
     return .normal;
 }
@@ -208,7 +211,11 @@ pub fn exec(stmt: ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
         .while_ => |s| {
             while ((try eval(s.condition, environment)).isTruthy()) {
                 const flow = try execScoped(s.body, environment);
-                if (flow == .returned) return flow;
+                switch (flow) {
+                    .normal, .continue_ => {},
+                    .break_ => break,
+                    .returned => return flow,
+                }
             }
             return .normal;
         },
@@ -230,6 +237,8 @@ pub fn exec(stmt: ast.Stmt, environment: *env.Environment) RuntimeError!Flow {
             }
             return .{ .returned = .null };
         },
+        .break_ => return .break_,
+        .continue_ => return .continue_,
     }
 }
 

@@ -141,6 +141,8 @@ pub const Lexer = struct {
         if (std.mem.eql(u8, text, "end")) return .kw_end;
         if (std.mem.eql(u8, text, "and")) return .kw_and;
         if (std.mem.eql(u8, text, "or")) return .kw_or;
+        if (std.mem.eql(u8, text, "break")) return .kw_break;
+        if (std.mem.eql(u8, text, "continue")) return .kw_continue;
 
         return .identifier;
     }
@@ -226,4 +228,9 @@ test "newline inside string" {
     const t = lexer.nextToken();
     try std.testing.expectEqual(token.TokenType.@"+", t.tag);
     try std.testing.expectEqual(@as(usize, 2), t.line);
+}
+
+test "break and continue tokens" {
+    try expectTags("break continue", &.{ .kw_break, .kw_continue, .eof });
+    try expectTags("breaking continued", &.{ .identifier, .identifier, .eof });
 }

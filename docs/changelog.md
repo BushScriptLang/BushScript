@@ -1,5 +1,9 @@
 ## Changelog
 
+---
+> ?? Jan 2027 - 1.1
+
+- Added break/continue
 
 ---
 > 1 Jan 2027 - 1.0

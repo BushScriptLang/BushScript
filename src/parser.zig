@@ -19,6 +19,8 @@ pub const Parser = struct {
     previous: token.Token,
     allocator: std.mem.Allocator,
 
+    loop_depth: usize = 0,
+
     pub fn init(alloc: std.mem.Allocator, source: []const u8) Parser {
         var lex = lexer_mod.Lexer.init(source);
         const first_token = lex.nextToken();
@@ -356,7 +358,10 @@ pub const Parser = struct {
         }
 
         _ = try self.consume(.@")");
+        const saved_depth = self.loop_depth;
+        self.loop_depth = 0;
         const body = try self.parseBlock();
+        self.loop_depth = saved_depth;
         _ = try self.consume(.kw_end);
 
         return .{ .function = .{
@@ -400,6 +405,16 @@ pub const Parser = struct {
         } };
     }
 
+    fn parseLoopControl(self: *Parser) ParseError!ast.Stmt {
+        const tok = self.advance();
+        if (self.loop_depth == 0) {
+            errors.diagnostic.set(tok.line, "'{s}' outside of a loop", .{tok.lexeme});
+            return error.UnexpectedToken;
+        }
+        if (tok.tag == .kw_break) return .break_;
+        return .continue_;
+    }
+
     //while
     fn parseWhile(self: *Parser) ParseError!ast.Stmt {
         _ = try self.consume(.kw_while);
@@ -407,7 +422,9 @@ pub const Parser = struct {
         const condition = try self.parseExpression();
         _ = try self.consume(.@")");
 
+        self.loop_depth += 1;
         const body = try self.parseBlock();
+        self.loop_depth -= 1;
 
         _ = try self.consume(.kw_end);
 
@@ -423,6 +440,7 @@ pub const Parser = struct {
         if (self.check(.kw_while)) return try self.parseWhile();
         if (self.check(.kw_fn)) return try self.parseFunction();
         if (self.check(.kw_return)) return try self.parseReturn();
+        if (self.check(.kw_break) or self.check(.kw_continue)) return try self.parseLoopControl();
 
         switch (self.current.tag) {
             .kw_let => {
@@ -675,4 +693,32 @@ test "parser: tables, indexing, dot access, and index assignment" {
     try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "{ 1, 2"));
     try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "t.1"));
     try std.testing.expectError(error.UnexpectedToken, parseSource(&arena, "t["));
+}
+
+test "break and continue parsing" {
+    const expectError = std.testing.expectError;
+    const expect = std.testing.expect;
+    const expectEqual = std.testing.expectEqual;
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    //errors outside of a loop
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "break"));
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "continue"));
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "if (true) break end"));
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "fn f() break end"));
+
+    //function inside a loop does not inherit loop_depth
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "while (true) fn f() break end end"));
+
+    //valid usage inside a loop (including nested if)
+    _ = try parseProgramHelper(allocator, "while (true) break end");
+    _ = try parseProgramHelper(allocator, "while (true) if (x) continue end end");
+
+    //diagnostic line number and error message check
+    try expectError(error.UnexpectedToken, parseProgramHelper(allocator, "let x = 1\nbreak"));
+    try expectEqual(@as(usize, 2), errors.diagnostic.line);
+    try expect(std.mem.indexOf(u8, errors.diagnostic.message(), "break") != null);
 }

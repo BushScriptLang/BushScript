@@ -71,6 +71,8 @@ pub const Stmt = union(enum) {
     while_: struct { condition: *Expr, body: []Stmt },
     function: struct { name: []const u8, params: []const []const u8, body: []Stmt },
     return_: ?*Expr,
+    break_,
+    continue_,
 };
 
 //tests!
