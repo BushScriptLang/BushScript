@@ -276,6 +276,24 @@ fn evalBinary(left: *const ast.Expr, op: ast.BinaryOp, right: *const ast.Expr, l
 
     const r = try eval(right, environment);
 
+    //fast path for numeric binary operations
+    if (l == .number and r == .number) {
+        const a = l.number;
+        const b = r.number;
+        switch (op) {
+            .add => return .{ .number = a + b },
+            .sub => return .{ .number = a - b },
+            .mul => return .{ .number = a * b },
+            .less => return .{ .boolean = a < b },
+            .less_equal => return .{ .boolean = a <= b },
+            .greater => return .{ .boolean = a > b },
+            .greater_equal => return .{ .boolean = a >= b },
+            .equal => return .{ .boolean = a == b },
+            .not_equal => return .{ .boolean = a != b },
+            else => {},
+        }
+    }
+
     //equal check
     switch (op) {
         .equal => return .{ .boolean = l.equals(r) },
